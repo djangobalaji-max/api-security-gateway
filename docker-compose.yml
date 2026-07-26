@@ -1,0 +1,68 @@
+version: "3.8"
+
+# ---------------------------------------------------------------------------
+# Automated API Security Gateway
+#
+# Traffic flow:
+#   client -> [WAF: OWASP CRS / ModSecurity]   (port 8080, PUBLIC)
+#          -> [Kong API Gateway: JWT + rate limiting]  (port 8000, internal)
+#          -> [mock-backend: Node/Express app]         (port 3000, internal)
+#
+# Only the WAF (8080) is meant to be a "public" entry point. Kong's proxy
+# (8000) and Admin API (8001) are published here for local debugging only —
+# in a real deployment they would NOT be exposed outside the docker network.
+# ---------------------------------------------------------------------------
+
+services:
+  mock-backend:
+    build: ./mock-app
+    container_name: mock-backend
+    expose:
+      - "3000"
+    networks:
+      - gateway-net
+    restart: unless-stopped
+
+  kong:
+    image: kong:3.6
+    container_name: kong
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
+      KONG_PROXY_LISTEN: "0.0.0.0:8000"
+      KONG_ADMIN_LISTEN: "0.0.0.0:8001"
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+    volumes:
+      - ./kong/kong.yml:/kong/declarative/kong.yml:ro
+    ports:
+      - "8001:8001"   # Admin API - for local inspection only
+      - "8000:8000"   # Direct proxy access - for local debugging only
+    depends_on:
+      - mock-backend
+    networks:
+      - gateway-net
+    restart: unless-stopped
+
+  waf:
+    image: owasp/modsecurity-crs:nginx-alpine
+    container_name: waf
+    environment:
+      BACKEND: "http://kong:8000"
+      PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+      ANOMALY_OUTBOUND: "4"
+      PROXY_SSL: "off"
+    ports:
+      - "8080:8080"   # <-- the ONLY port a client should hit
+    depends_on:
+      - kong
+    networks:
+      - gateway-net
+    restart: unless-stopped
+
+networks:
+  gateway-net:
+    driver: bridge
