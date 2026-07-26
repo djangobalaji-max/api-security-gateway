@@ -1,0 +1,50 @@
+_format_version: "3.0"
+_transform: true
+
+# ---------------------------------------------------------------------------
+# Declarative (DB-less) Kong configuration.
+#
+# - One service (mock-backend) with two routes:
+#     /api/public  -> open, but still rate-limited (anti brute-force)
+#     /api/secure  -> requires a valid JWT
+# - Global rate-limiting plugin on the service to blunt brute-force /
+#   credential-stuffing attempts.
+# - JWT plugin protecting the /api/secure route only.
+# - One demo consumer with a JWT credential you can mint tokens for using
+#   scripts/generate_jwt.py.
+# ---------------------------------------------------------------------------
+
+services:
+  - name: mock-backend
+    url: http://mock-backend:3000
+    routes:
+      - name: public-route
+        paths:
+          - /api/public
+        strip_path: false
+      - name: secure-route
+        paths:
+          - /api/secure
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 5
+          policy: local
+          fault_tolerant: true
+          hide_client_headers: false
+
+plugins:
+  - name: jwt
+    route: secure-route
+    config:
+      claims_to_verify:
+        - exp
+      key_claim_name: iss
+
+consumers:
+  - username: demo-user
+    jwt_secrets:
+      - key: demo-key
+        algorithm: HS256
+        secret: demo-super-secret-signing-key-change-me

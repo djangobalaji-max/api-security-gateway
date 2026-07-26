@@ -1,0 +1,12 @@
+{
+  "name": "mock-backend",
+  "version": "1.0.0",
+  "description": "Mock upstream web app protected by the API security gateway",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
